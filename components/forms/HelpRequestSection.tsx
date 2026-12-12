@@ -20,6 +20,8 @@ import {
   siteConfig,
 } from '@/lib/site.config';
 import { requestHelpContent } from '@/content/requestHelp';
+import { authContent } from '@/content/auth';
+import { useAuth } from '@/components/auth/AuthProvider';
 
 interface HelpRequestSectionProps {
   services: DamageServiceItem[];
@@ -87,6 +89,7 @@ export function HelpRequestSection({
     ? typeParam
     : '';
 
+  const { user, profile, openAuthDialog } = useAuth();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [values, setValues] = useState<FormValues>({
     damage_type: matchedSlug,
@@ -106,10 +109,13 @@ export function HelpRequestSection({
     consent: false,
     website: '',
   });
+  const [touched, setTouched] = useState<Partial<Record<keyof FormValues, boolean>>>({});
   const [damageTypeTouched, setDamageTypeTouched] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedEmail, setSubmittedEmail] = useState('');
+  const [trackPromptDismissed, setTrackPromptDismissed] = useState(false);
 
   const fieldRefs = useRef<
     Partial<Record<keyof FormValues, HTMLElement | null>>
@@ -118,6 +124,33 @@ export function HelpRequestSection({
   const effectiveDamageType = damageTypeTouched
     ? values.damage_type
     : values.damage_type || matchedSlug;
+
+  const userMetaFullName =
+    typeof user?.user_metadata?.full_name === 'string'
+      ? user.user_metadata.full_name
+      : '';
+
+  const resolvedAddress = touched.address
+    ? values.address
+    : values.address || profile?.address || '';
+  const resolvedCity = touched.city
+    ? values.city
+    : values.city || profile?.city || '';
+  const resolvedPostal = touched.postal_code
+    ? values.postal_code
+    : values.postal_code || profile?.postal_code || '';
+  const resolvedCountry = touched.country
+    ? values.country
+    : profile?.country || values.country;
+  const resolvedFullName = touched.full_name
+    ? values.full_name
+    : values.full_name || profile?.full_name || userMetaFullName || '';
+  const resolvedPhone = touched.phone
+    ? values.phone
+    : values.phone || profile?.phone || '';
+  const resolvedEmail = touched.email
+    ? values.email
+    : values.email || user?.email || '';
 
   const focusFirstError = (
     nextErrors: FieldErrors,
@@ -135,6 +168,7 @@ export function HelpRequestSection({
   };
 
   const setField = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
+    setTouched((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
     setValues((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => {
       if (!prev[key] && !prev.form) return prev;
@@ -161,16 +195,16 @@ export function HelpRequestSection({
 
   const validateStep2 = (): FieldErrors => {
     const next: FieldErrors = {};
-    if (values.address.trim().length < 3) {
+    if (resolvedAddress.trim().length < 3) {
       next.address = 'Enter the street address.';
     }
-    if (values.city.trim().length < 1) {
+    if (resolvedCity.trim().length < 1) {
       next.city = 'Enter the city.';
     }
-    if (values.postal_code.trim().length < 2) {
+    if (resolvedPostal.trim().length < 2) {
       next.postal_code = 'Enter the ZIP or postal code.';
     }
-    if (values.country.trim().length < 2) {
+    if (resolvedCountry.trim().length < 2) {
       next.country = 'Select or enter the country.';
     }
     return next;
@@ -178,17 +212,17 @@ export function HelpRequestSection({
 
   const validateStep3 = (): FieldErrors => {
     const next: FieldErrors = {};
-    if (values.full_name.trim().length < 2) {
+    if (resolvedFullName.trim().length < 2) {
       next.full_name = 'Enter your full name.';
     }
-    const digits = extractPhoneDigits(values.phone);
-    if (values.phone.trim().length === 0) {
+    const digits = extractPhoneDigits(resolvedPhone);
+    if (resolvedPhone.trim().length === 0) {
       next.phone = 'Enter a phone number.';
     } else if (digits.length < 7 || digits.length > 15) {
       next.phone = 'Enter a valid phone number (7 to 15 digits).';
     }
-    if (values.email.trim().length > 0) {
-      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim());
+    if (resolvedEmail.trim().length > 0) {
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedEmail.trim());
       if (!emailOk) {
         next.email = 'Enter a valid email address.';
       }
@@ -264,13 +298,13 @@ export function HelpRequestSection({
           damage_type: effectiveDamageType,
           is_active_leak: values.is_active_leak,
           property_type: values.property_type,
-          address: values.address,
-          city: values.city,
-          postal_code: values.postal_code,
-          country: values.country,
-          full_name: values.full_name,
-          phone: values.phone,
-          email: values.email,
+          address: resolvedAddress,
+          city: resolvedCity,
+          postal_code: resolvedPostal,
+          country: resolvedCountry,
+          full_name: resolvedFullName,
+          phone: resolvedPhone,
+          email: resolvedEmail,
           preferred_contact: values.preferred_contact,
           insurance_claim: values.insurance_claim,
           insurance_company: values.insurance_company,
@@ -313,6 +347,8 @@ export function HelpRequestSection({
         return;
       }
 
+      setSubmittedEmail(resolvedEmail.trim());
+      setTrackPromptDismissed(false);
       setSubmitted(true);
     } catch {
       setErrors({
@@ -326,6 +362,7 @@ export function HelpRequestSection({
   const resetForm = () => {
     setSubmitted(false);
     setStep(1);
+    setTouched({});
     setDamageTypeTouched(false);
     setErrors({});
     setValues((prev) => ({
@@ -483,9 +520,48 @@ export function HelpRequestSection({
                     {helpSection.buttons.reset}
                   </button>
                 </div>
+
+                {!user && !trackPromptDismissed && (
+                  <div className="mt-4 rounded-xl border border-[#D6E6F0] bg-sky/50 p-5">
+                    <h4 className="font-heading text-lg font-extrabold text-navy">
+                      {authContent.trackPrompt.heading}
+                    </h4>
+                    <p className="mt-1 text-sm text-[#3F5B73]">
+                      {authContent.trackPrompt.body}
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={(e) =>
+                          openAuthDialog({
+                            view: 'signup',
+                            email: submittedEmail || resolvedEmail,
+                            triggerEl: e.currentTarget,
+                          })
+                        }
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-aqua px-4 text-sm font-bold text-navy transition-colors hover:bg-aqua-hover"
+                      >
+                        {authContent.trackPrompt.createButton}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTrackPromptDismissed(true)}
+                        className="inline-flex min-h-[44px] items-center justify-center px-3 text-sm font-bold text-[#3F5B73] hover:text-navy"
+                      >
+                        {authContent.trackPrompt.dismissButton}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate className="space-y-7">
+                {user && (
+                  <p className="rounded-lg border border-aqua/40 bg-sky/55 px-4 py-2.5 text-sm font-semibold text-navy">
+                    {authContent.prefill.signedInAsPrefix}{' '}
+                    <span className="font-bold">{user.email}</span>
+                  </p>
+                )}
                 {/* Step indicator */}
                 <div aria-label="Form progress" className="space-y-3">
                   <div className="grid grid-cols-3 gap-2">
@@ -712,7 +788,7 @@ export function HelpRequestSection({
                         type="text"
                         autoComplete="street-address"
                         placeholder={helpSection.fields.addressPlaceholder}
-                        value={values.address}
+                        value={resolvedAddress}
                         onChange={(e) => setField('address', e.target.value)}
                         aria-invalid={Boolean(errors.address)}
                         aria-describedby={
@@ -746,7 +822,7 @@ export function HelpRequestSection({
                           type="text"
                           autoComplete="address-level2"
                           placeholder={helpSection.fields.cityPlaceholder}
-                          value={values.city}
+                          value={resolvedCity}
                           onChange={(e) => setField('city', e.target.value)}
                           aria-invalid={Boolean(errors.city)}
                           aria-describedby={
@@ -779,7 +855,7 @@ export function HelpRequestSection({
                           type="text"
                           autoComplete="postal-code"
                           placeholder={helpSection.fields.postalCodePlaceholder}
-                          value={values.postal_code}
+                          value={resolvedPostal}
                           onChange={(e) =>
                             setField('postal_code', e.target.value)
                           }
@@ -814,7 +890,7 @@ export function HelpRequestSection({
                         ref={(el) => {
                           fieldRefs.current.country = el;
                         }}
-                        value={values.country}
+                        value={resolvedCountry}
                         onChange={(e) => setField('country', e.target.value)}
                         aria-invalid={Boolean(errors.country)}
                         aria-describedby={
@@ -859,7 +935,7 @@ export function HelpRequestSection({
                           type="text"
                           autoComplete="name"
                           placeholder={helpSection.fields.fullNamePlaceholder}
-                          value={values.full_name}
+                          value={resolvedFullName}
                           onChange={(e) =>
                             setField('full_name', e.target.value)
                           }
@@ -896,7 +972,7 @@ export function HelpRequestSection({
                           type="tel"
                           autoComplete="tel"
                           placeholder={helpSection.fields.phonePlaceholder}
-                          value={values.phone}
+                          value={resolvedPhone}
                           onChange={(e) => setField('phone', e.target.value)}
                           aria-invalid={Boolean(errors.phone)}
                           aria-describedby={
@@ -930,7 +1006,7 @@ export function HelpRequestSection({
                         type="email"
                         autoComplete="email"
                         placeholder={helpSection.fields.emailPlaceholder}
-                        value={values.email}
+                        value={resolvedEmail}
                         onChange={(e) => setField('email', e.target.value)}
                         aria-invalid={Boolean(errors.email)}
                         aria-describedby={

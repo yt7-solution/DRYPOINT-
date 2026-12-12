@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseAuthServerClient } from '@/lib/supabase/auth-server';
 import {
   extractPhoneDigits,
   leadRequestSchema,
@@ -56,6 +57,21 @@ export async function POST(req: NextRequest) {
   const data = parsed.data;
   if (data.website && data.website.trim().length > 0) {
     return NextResponse.json({ ok: true });
+  }
+
+  let customerUserId: string | null = null;
+  try {
+    const authClient = await createSupabaseAuthServerClient();
+    if (authClient) {
+      const {
+        data: { user },
+      } = await authClient.auth.getUser();
+      if (user?.id) {
+        customerUserId = user.id;
+      }
+    }
+  } catch {
+    customerUserId = null;
   }
 
   const phoneDigits = extractPhoneDigits(data.phone);
@@ -123,6 +139,7 @@ export async function POST(req: NextRequest) {
       source: 'website_form',
       status: 'new',
       priority,
+      customer_user_id: customerUserId,
       full_name: data.full_name,
       email: data.email ?? null,
       phone: data.phone,

@@ -17,6 +17,8 @@ import { buildUpcomingDayOptions, type DayOption } from '@/lib/dates';
 import { extractPhoneDigits } from '@/lib/validation/forms';
 import { formatTelHref, siteConfig } from '@/lib/site.config';
 import { requestHelpContent } from '@/content/requestHelp';
+import { authContent } from '@/content/auth';
+import { useAuth } from '@/components/auth/AuthProvider';
 
 interface InspectionBookingSectionProps {
   services: DamageServiceItem[];
@@ -63,6 +65,7 @@ export function InspectionBookingSection({
 
   const dayOptions: DayOption[] = buildUpcomingDayOptions(initialTodayStr, 14);
 
+  const { user, profile, openAuthDialog } = useAuth();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [values, setValues] = useState<BookingFormValues>({
     service: initialServiceSlug,
@@ -75,16 +78,39 @@ export function InspectionBookingSection({
     notes: '',
     website: '',
   });
+  const [touched, setTouched] = useState<
+    Partial<Record<keyof BookingFormValues, boolean>>
+  >({});
   const [errors, setErrors] = useState<BookingErrors>({});
   const [slotsState, setSlotsState] = useState<SlotsState>({ status: 'idle' });
   const [slotNotice, setSlotNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submittedEmail, setSubmittedEmail] = useState('');
+  const [trackPromptDismissed, setTrackPromptDismissed] = useState(false);
 
   const [serviceTouched, setServiceTouched] = useState(false);
 
   const effectiveService = serviceTouched
     ? values.service
     : (services.find((s) => s.slug === typeParam)?.slug ?? values.service);
+
+  const userMetaFullName =
+    typeof user?.user_metadata?.full_name === 'string'
+      ? user.user_metadata.full_name
+      : '';
+
+  const resolvedFullName = touched.full_name
+    ? values.full_name
+    : values.full_name || profile?.full_name || userMetaFullName || '';
+  const resolvedPhone = touched.phone
+    ? values.phone
+    : values.phone || profile?.phone || '';
+  const resolvedEmail = touched.email
+    ? values.email
+    : values.email || user?.email || '';
+  const resolvedAddress = touched.address
+    ? values.address
+    : values.address || profile?.address || '';
 
   const fieldRefs = useRef<
     Partial<Record<keyof BookingFormValues, HTMLElement | null>>
@@ -146,6 +172,7 @@ export function InspectionBookingSection({
     key: K,
     val: BookingFormValues[K]
   ) => {
+    setTouched((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
     setValues((prev) => ({ ...prev, [key]: val }));
     setErrors((prev) => {
       if (!prev[key] && !prev.form) return prev;
@@ -198,22 +225,22 @@ export function InspectionBookingSection({
 
   const validateDetails = (): BookingErrors => {
     const next: BookingErrors = {};
-    if (values.full_name.trim().length < 2) {
+    if (resolvedFullName.trim().length < 2) {
       next.full_name = 'Enter your full name.';
     }
-    const digits = extractPhoneDigits(values.phone);
-    if (values.phone.trim().length === 0) {
+    const digits = extractPhoneDigits(resolvedPhone);
+    if (resolvedPhone.trim().length === 0) {
       next.phone = 'Enter a phone number.';
     } else if (digits.length < 7 || digits.length > 15) {
       next.phone = 'Enter a valid phone number (7 to 15 digits).';
     }
-    if (values.email.trim().length > 0) {
-      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim());
+    if (resolvedEmail.trim().length > 0) {
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedEmail.trim());
       if (!emailOk) {
         next.email = 'Enter a valid email address.';
       }
     }
-    if (values.address.trim().length < 3) {
+    if (resolvedAddress.trim().length < 3) {
       next.address = 'Enter the property street address.';
     }
     return next;
@@ -253,10 +280,10 @@ export function InspectionBookingSection({
           service: effectiveService,
           date: values.date,
           time: values.time,
-          full_name: values.full_name,
-          phone: values.phone,
-          email: values.email,
-          address: values.address,
+          full_name: resolvedFullName,
+          phone: resolvedPhone,
+          email: resolvedEmail,
+          address: resolvedAddress,
           notes: values.notes,
           website: values.website,
           utm,
@@ -304,6 +331,8 @@ export function InspectionBookingSection({
         return;
       }
 
+      setSubmittedEmail(resolvedEmail.trim());
+      setTrackPromptDismissed(false);
       setStep(4);
     } catch {
       setErrors({
@@ -677,6 +706,13 @@ export function InspectionBookingSection({
           {/* STEP 3: Contact & Property Details */}
           {step === 3 && (
             <form onSubmit={handleSubmitBooking} noValidate className="space-y-5">
+              {user && (
+                <p className="rounded-lg border border-aqua/40 bg-sky/55 px-4 py-2.5 text-sm font-semibold text-navy">
+                  {authContent.prefill.signedInAsPrefix}{' '}
+                  <span className="font-bold">{user.email}</span>
+                </p>
+              )}
+
               <div className="rounded-xl border border-[#D6E6F0] bg-sky/45 px-4 py-3 text-sm font-semibold text-navy sm:text-base">
                 {selectedService?.name} &middot; {selectedDay?.label ?? values.date}{' '}
                 &middot; <span className="tabular-nums">{values.time}</span>
@@ -726,7 +762,7 @@ export function InspectionBookingSection({
                     type="text"
                     autoComplete="name"
                     placeholder={bookingSection.fields.fullNamePlaceholder}
-                    value={values.full_name}
+                    value={resolvedFullName}
                     onChange={(e) => setField('full_name', e.target.value)}
                     aria-invalid={Boolean(errors.full_name)}
                     aria-describedby={
@@ -759,7 +795,7 @@ export function InspectionBookingSection({
                     type="tel"
                     autoComplete="tel"
                     placeholder={bookingSection.fields.phonePlaceholder}
-                    value={values.phone}
+                    value={resolvedPhone}
                     onChange={(e) => setField('phone', e.target.value)}
                     aria-invalid={Boolean(errors.phone)}
                     aria-describedby={
@@ -794,7 +830,7 @@ export function InspectionBookingSection({
                     type="email"
                     autoComplete="email"
                     placeholder={bookingSection.fields.emailPlaceholder}
-                    value={values.email}
+                    value={resolvedEmail}
                     onChange={(e) => setField('email', e.target.value)}
                     aria-invalid={Boolean(errors.email)}
                     aria-describedby={
@@ -827,7 +863,7 @@ export function InspectionBookingSection({
                     type="text"
                     autoComplete="street-address"
                     placeholder={bookingSection.fields.addressPlaceholder}
-                    value={values.address}
+                    value={resolvedAddress}
                     onChange={(e) => setField('address', e.target.value)}
                     aria-invalid={Boolean(errors.address)}
                     aria-describedby={
@@ -937,7 +973,7 @@ export function InspectionBookingSection({
                     {bookingSection.success.summaryLabels.address}
                   </dt>
                   <dd className="mt-1 text-base font-bold text-navy">
-                    {values.address}
+                    {resolvedAddress}
                   </dd>
                 </div>
               </dl>
@@ -973,6 +1009,39 @@ export function InspectionBookingSection({
                   {bookingSection.buttons.bookAnother}
                 </button>
               </div>
+
+              {!user && !trackPromptDismissed && (
+                <div className="mt-4 rounded-xl border border-[#D6E6F0] bg-sky/50 p-5">
+                  <h4 className="font-heading text-lg font-extrabold text-navy">
+                    {authContent.trackPrompt.heading}
+                  </h4>
+                  <p className="mt-1 text-sm text-[#3F5B73]">
+                    {authContent.trackPrompt.body}
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={(e) =>
+                        openAuthDialog({
+                          view: 'signup',
+                          email: submittedEmail || resolvedEmail,
+                          triggerEl: e.currentTarget,
+                        })
+                      }
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-aqua px-4 text-sm font-bold text-navy transition-colors hover:bg-aqua-hover"
+                    >
+                      {authContent.trackPrompt.createButton}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTrackPromptDismissed(true)}
+                      className="inline-flex min-h-[44px] items-center justify-center px-3 text-sm font-bold text-[#3F5B73] hover:text-navy"
+                    >
+                      {authContent.trackPrompt.dismissButton}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

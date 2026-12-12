@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { navigationContent } from '@/content/navigation';
 import { EmergencyCallButton, OnlineHelpButton } from '@/components/ui/BrandButton';
 import { BrandLogo } from '@/components/ui/SiteMedia';
+import { HeaderAccountControl } from '@/components/site/HeaderAccountControl';
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -91,6 +92,7 @@ export function SiteHeader() {
           </nav>
 
           <div className="hidden items-center gap-3 lg:flex shrink-0">
+            <HeaderAccountControl variant="desktop" />
             <EmergencyCallButton
               label={navigationContent.headerCtas.callLabel}
               className="px-4"
@@ -102,24 +104,27 @@ export function SiteHeader() {
             />
           </div>
 
-          <button
-            type="button"
-            onClick={toggleMenu}
-            aria-expanded={menuOpen}
-            aria-controls="mobile-navigation-drawer"
-            aria-label={
-              menuOpen
-                ? navigationContent.mobileMenu.closeLabel
-                : navigationContent.mobileMenu.openLabel
-            }
-            className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-aqua/30 text-white transition-colors duration-150 hover:bg-navy-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aqua lg:hidden"
-          >
-            {menuOpen ? (
-              <X className="h-6 w-6" aria-hidden="true" />
-            ) : (
-              <Menu className="h-6 w-6" aria-hidden="true" />
-            )}
-          </button>
+          <div className="flex items-center gap-2 lg:hidden">
+            <HeaderAccountControl variant="mobile" />
+            <button
+              type="button"
+              onClick={toggleMenu}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-navigation-drawer"
+              aria-label={
+                menuOpen
+                  ? navigationContent.mobileMenu.closeLabel
+                  : navigationContent.mobileMenu.openLabel
+              }
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-aqua/30 text-white transition-colors duration-150 hover:bg-navy-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aqua"
+            >
+              {menuOpen ? (
+                <X className="h-6 w-6" aria-hidden="true" />
+              ) : (
+                <Menu className="h-6 w-6" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -201,6 +206,7 @@ export function SiteHeader() {
               </nav>
 
               <div className="space-y-3 border-t border-aqua/30 p-4">
+                <HeaderAccountControl variant="drawer" onNavigate={closeMenu} />
                 <EmergencyCallButton
                   label={navigationContent.headerCtas.callLabel}
                   className="w-full"

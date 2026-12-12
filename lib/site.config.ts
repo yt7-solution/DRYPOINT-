@@ -12,6 +12,7 @@ export const siteConfig = {
     emergencyOrange: '#FF7A1A',
   },
   LOGO_URL: 'PASTE_LOGO_URL',
+  ACCOUNT_AVATAR_URL: 'PASTE_ACCOUNT_AVATAR',
   HERO_VIDEO_URL:
     'https://res.cloudinary.com/bfeayeay/video/upload/v1796991188/water_video_1.mp4',
   HERO_POSTER_URL: 'PASTE_HERO_POSTER_URL',
