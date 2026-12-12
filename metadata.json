@@ -1,0 +1,6 @@
+{
+  "name": "DryPoint Restoration",
+  "description": "24/7 emergency water damage restoration for homeowners, property managers, and insurance adjusters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
